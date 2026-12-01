@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 import pytest
 
-from python_picnic_api2 import Category, PicnicAPI
+from python_picnic_api2 import Category, PicnicAPI, PicnicAPIError
 from python_picnic_api2.client import DEFAULT_URL
 from python_picnic_api2.session import (
     Picnic2FAError,
@@ -24,7 +24,13 @@ class TestClient(unittest.TestCase):
             self.status_code = status_code
             self.content = content
 
+        @property
+        def text(self):
+            return self.content.decode("utf-8", errors="replace")
+
         def json(self):
+            if isinstance(self.json_data, Exception):
+                raise self.json_data
             return self.json_data
 
     def setUp(self) -> None:
@@ -393,6 +399,37 @@ class TestClient(unittest.TestCase):
         self.assertEqual(category.name, "Halvarine")
         self.assertEqual(category.l2_id, 1000)
         self.assertEqual(category.l3_id, 22193)
+
+    def test_get_non_json_response(self):
+        body = b"<html><body>403 Forbidden</body></html>"
+        self.session_mock().get.return_value = self.MockResponse(
+            ValueError("Expecting value: line 1 column 1 (char 0)"), 403, content=body
+        )
+
+        with self.assertRaises(PicnicAPIError) as ctx:
+            self.client.get_cart()
+
+        self.assertEqual(str(ctx.exception), (
+            "Picnic API returned a non-JSON response (HTTP 403) for "
+            f"{self.expected_base_url}/cart: {body.decode()!r}"
+        ))
+        self.assertEqual(ctx.exception.status_code, 403)
+        self.assertEqual(ctx.exception.body, body.decode())
+        # Callers rely on ValueError handling for transient body errors
+        self.assertIsInstance(ctx.exception, ValueError)
+
+    def test_post_non_json_response(self):
+        body = b"Rate limited"
+        self.session_mock().post.return_value = self.MockResponse(
+            ValueError("Expecting value: line 1 column 1 (char 0)"), 429,
+            content=body,
+        )
+
+        with self.assertRaises(PicnicAPIError) as ctx:
+            self.client.clear_cart()
+
+        self.assertEqual(ctx.exception.status_code, 429)
+        self.assertEqual(ctx.exception.body, body.decode())
 
     def test_get_auth_exception(self):
         self.session_mock().get.return_value = self.MockResponse(

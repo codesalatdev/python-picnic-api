@@ -3,7 +3,7 @@ from urllib.parse import quote
 
 import typing_extensions
 
-from .exceptions import PicnicParseError
+from .exceptions import PicnicAPIError, PicnicParseError
 from .helper import _url_generator
 from .models import (
     Article,
@@ -51,17 +51,37 @@ class PicnicAPI:
         if not self.session.authenticated and username and password:
             self.login(username, password)
 
+    @staticmethod
+    def _parse_json(response, url: str):
+        """Decode a response body, raising a descriptive error if it is not JSON.
+
+        Picnic's edge can answer with an HTML or plain-text page instead of the
+        expected JSON (e.g. an HTTP 403 on ``/cart``). Without this the body
+        error surfaces as a bare ``JSONDecodeError`` that hides the status code.
+        """
+        try:
+            return response.json()
+        except ValueError as error:
+            body = response.text[:200]
+            raise PicnicAPIError(
+                "Picnic API returned a non-JSON response "
+                f"(HTTP {response.status_code}) for {url}: {body!r}",
+                status_code=response.status_code,
+                body=body,
+            ) from error
+
     def _get(self, path: str, add_picnic_headers=False):
         url = self._base_url + path
 
         # Make the request, add special picnic headers if needed
         headers = _HEADERS if add_picnic_headers else None
-        response = self.session.get(url, headers=headers).json()
+        response = self.session.get(url, headers=headers)
+        body = self._parse_json(response, url)
 
-        if self._contains_auth_error(response):
+        if self._contains_auth_error(body):
             raise PicnicAuthError("Picnic authentication error")
 
-        return response
+        return body
 
     def _post(
         self, path: str, data=None, base_url_override=None, add_picnic_headers=False
@@ -70,14 +90,15 @@ class PicnicAPI:
         kwargs = {"json": data}
         if add_picnic_headers:
             kwargs["headers"] = _HEADERS
-        response = self.session.post(url, **kwargs).json()
+        response = self.session.post(url, **kwargs)
+        body = self._parse_json(response, url)
 
-        if self._contains_auth_error(response):
+        if self._contains_auth_error(body):
             raise PicnicAuthError(
-                f"Picnic authentication error: {response['error'].get('message')}"
+                f"Picnic authentication error: {body['error'].get('message')}"
             )
 
-        return response
+        return body
 
     @staticmethod
     def _contains_auth_error(response):
@@ -120,7 +141,7 @@ class PicnicAPI:
         if response.status_code == 204 or not response.content:
             return None
 
-        json_body = response.json()
+        json_body = self._parse_json(response, url)
 
         # This should not happen because password auth is already done
         # at this point, but just in case.
