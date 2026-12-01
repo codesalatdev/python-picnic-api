@@ -1,5 +1,5 @@
 from .client import PicnicAPI
-from .exceptions import PicnicParseError
+from .exceptions import PicnicAPIError, PicnicParseError
 from .models import (
     Address,
     Article,
@@ -26,6 +26,7 @@ __all__ = [
     "PicnicAuthError",
     "Picnic2FAError",
     "Picnic2FARequired",
+    "PicnicAPIError",
     "PicnicParseError",
     "PicnicModel",
     "Article",

@@ -8,6 +8,32 @@ imported from a single place.
 from .session import Picnic2FAError, Picnic2FARequired, PicnicAuthError
 
 
+class PicnicAPIError(ValueError):
+    """Raised when the Picnic API returns a body that is not JSON.
+
+    Picnic normally returns JSON, including for errors, but its edge/WAF can
+    answer with an HTML or plain-text page (e.g. a 403 on ``/cart``). Raised
+    instead of a bare ``JSONDecodeError`` so the HTTP status and the start of
+    the body end up in the message.
+
+    Subclasses :class:`ValueError` because callers treat an undecodable body as
+    a transient response error: Home Assistant's Picnic coordinator maps
+    ``ValueError`` to ``UpdateFailed`` and suppresses it for endpoints that
+    legitimately return an empty body.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        status_code: int | None = None,
+        body: str | None = None,
+    ):
+        super().__init__(message)
+        self.status_code = status_code
+        self.body = body
+
+
 class PicnicParseError(Exception):
     """Raised when a Picnic PML ("layout") response cannot be parsed into a model.
 
@@ -25,6 +51,7 @@ class PicnicParseError(Exception):
 
 
 __all__ = [
+    "PicnicAPIError",
     "PicnicParseError",
     "PicnicAuthError",
     "Picnic2FARequired",

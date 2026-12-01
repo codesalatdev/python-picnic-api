@@ -53,6 +53,27 @@ except Picnic2FARequired:
 
 After successful verification, the session is authenticated and you can use the API normally. If the code is invalid, `Picnic2FAError` is raised.
 
+### Errors
+
+Picnic normally answers with JSON, including for errors. If its edge (WAF) instead
+returns an HTML or plain-text page, the client raises `PicnicAPIError`, a
+`ValueError` subclass carrying `status_code` and `body`:
+
+```python
+from python_picnic_api2 import PicnicAPIError
+
+try:
+    picnic.get_cart()
+except PicnicAPIError as err:
+    print(err)              # Picnic API returned a non-JSON response (HTTP 403) for ...: '<html>...'
+    print(err.status_code)  # 403
+```
+
+Decoding a response body that is not JSON is the only condition for this error;
+JSON error objects still raise `PicnicAuthError` as before. Because it subclasses
+`ValueError`, existing `except ValueError` handling (such as treating a failed
+request as transient) keeps working.
+
 ## Typed models (2.x)
 
 As of 2.x the API returns typed [pydantic](https://docs.pydantic.dev) models
@@ -179,6 +200,9 @@ slots.selected_slot.slot_id
 - `get_category_by_ids()` now returns a `Category` instead of a `dict`.
 - Missing/unexpected PML nodes now raise `PicnicParseError` (from
   `python_picnic_api2`) instead of a bare `KeyError`.
+- Non-JSON response bodies (e.g. an HTML 403 from Picnic's edge) now raise
+  `PicnicAPIError` with the HTTP status and body snippet instead of leaking a
+  `JSONDecodeError`.
 - The domain-JSON methods now return typed models instead of raw dicts:
   `get_user()` → `User`, `get_cart()` / `add_product()` / `remove_product()` /
   `clear_cart()` → `Cart`, `get_delivery_slots()` → `DeliverySlots`,
