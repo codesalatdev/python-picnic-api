@@ -32,6 +32,12 @@ picnic = PicnicAPI(username='username', password='password', country_code="NL")
 
 The country_code parameter defaults to `NL`, but you have to change it if you live in a different country than the Netherlands (ISO 3166-1 Alpha-2). This obviously only works for countries that picnic services.
 
+Picnic identifies each app install by a device ID (the `x-picnic-did` header). `PicnicAPI` generates a random one per instance. To keep the same ID across restarts, store `picnic.device_id` and pass it back in:
+
+```python
+picnic = PicnicAPI(auth_token=token, device_id=stored_device_id)
+```
+
 ### Two-factor authentication (2FA)
 
 For new logins, Picnic may require two-factor authentication. When 2FA is required, logging in raises a `Picnic2FARequired` exception. You then need to request a code and verify it:

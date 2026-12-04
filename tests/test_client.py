@@ -11,9 +11,10 @@ from python_picnic_api2.session import (
     PicnicAuthError,
 )
 
+DEVICE_ID = "0123456789ABCDEF"
 PICNIC_HEADERS = {
     "x-picnic-agent": "30100;1.252.0-#15626;",
-    "x-picnic-did": "598F770380CA54B6",
+    "x-picnic-did": DEVICE_ID,
 }
 
 
@@ -37,7 +38,9 @@ class TestClient(unittest.TestCase):
         self.session_patcher = patch(
             "python_picnic_api2.client.PicnicAPISession")
         self.session_mock = self.session_patcher.start()
-        self.client = PicnicAPI(username="test@test.nl", password="test")
+        self.client = PicnicAPI(
+            username="test@test.nl", password="test", device_id=DEVICE_ID
+        )
         self.expected_base_url = DEFAULT_URL.format("nl", "15")
 
     def tearDown(self) -> None:
@@ -45,7 +48,7 @@ class TestClient(unittest.TestCase):
 
     def test_login_credentials(self):
         self.session_mock().authenticated = False
-        PicnicAPI(username="test@test.nl", password="test")
+        PicnicAPI(username="test@test.nl", password="test", device_id=DEVICE_ID)
         self.session_mock().post.assert_called_with(
             self.expected_base_url + "/user/login",
             json={
@@ -54,6 +57,23 @@ class TestClient(unittest.TestCase):
                 "client_id": 30100,
             },
             headers=PICNIC_HEADERS,
+        )
+
+    def test_device_id_generated_per_client(self):
+        first, second = PicnicAPI(), PicnicAPI()
+        self.assertRegex(first.device_id, r"^[0-9A-F]{16}$")
+        self.assertNotEqual(first.device_id, second.device_id)
+
+        self.session_mock().get.return_value = self.MockResponse(
+            {"type": "ORDER", "id": "shopping_cart"}, 200
+        )
+        first.get_cart()
+        self.session_mock().get.assert_called_with(
+            self.expected_base_url + "/cart",
+            headers={
+                "x-picnic-agent": PICNIC_HEADERS["x-picnic-agent"],
+                "x-picnic-did": first.device_id,
+            },
         )
 
     def test_login_auth_token(self):

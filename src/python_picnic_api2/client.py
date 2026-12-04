@@ -1,3 +1,4 @@
+import secrets
 from hashlib import md5
 from urllib.parse import quote
 
@@ -26,10 +27,7 @@ from .session import (
 DEFAULT_URL = "https://storefront-prod.{}.picnicinternational.com/api/{}"
 DEFAULT_COUNTRY_CODE = "NL"
 DEFAULT_API_VERSION = "15"
-_HEADERS = {
-    "x-picnic-agent": "30100;1.252.0-#15626;",
-    "x-picnic-did": "598F770380CA54B6",
-}
+_PICNIC_AGENT = "30100;1.252.0-#15626;"
 
 
 class PicnicAPI:
@@ -39,17 +37,30 @@ class PicnicAPI:
         password: str = None,
         country_code: str = DEFAULT_COUNTRY_CODE,
         auth_token: str = None,
+        device_id: str | None = None,
     ):
         self._country_code = country_code
         self._base_url = _url_generator(
             DEFAULT_URL, self._country_code, DEFAULT_API_VERSION
         )
 
+        # Picnic seems to start blocking static device ids
+        self._device_id = device_id or secrets.token_hex(8).upper()
+        self._picnic_headers = {
+            "x-picnic-agent": _PICNIC_AGENT,
+            "x-picnic-did": self._device_id,
+        }
+
         self.session = PicnicAPISession(auth_token=auth_token)
 
         # Login if not authenticated
         if not self.session.authenticated and username and password:
             self.login(username, password)
+
+    @property
+    def device_id(self) -> str:
+        """The ``x-picnic-did`` value sent to Picnic; persist it to reuse it."""
+        return self._device_id
 
     @staticmethod
     def _parse_json(response, url: str):
@@ -74,7 +85,7 @@ class PicnicAPI:
         url = self._base_url + path
 
         # Make the request, add special picnic headers if needed
-        headers = _HEADERS if add_picnic_headers else None
+        headers = self._picnic_headers if add_picnic_headers else None
         response = self.session.get(url, headers=headers)
         body = self._parse_json(response, url)
 
@@ -89,7 +100,7 @@ class PicnicAPI:
         url = (base_url_override if base_url_override else self._base_url) + path
         kwargs = {"json": data}
         if add_picnic_headers:
-            kwargs["headers"] = _HEADERS
+            kwargs["headers"] = self._picnic_headers
         response = self.session.post(url, **kwargs)
         body = self._parse_json(response, url)
 
@@ -136,7 +147,7 @@ class PicnicAPI:
     def _post_2fa(self, path: str, data=None):
         """POST for 2FA endpoints that may return empty (204) or JSON error bodies."""
         url = self._base_url + path
-        response = self.session.post(url, json=data, headers=_HEADERS)
+        response = self.session.post(url, json=data, headers=self._picnic_headers)
 
         if response.status_code == 204 or not response.content:
             return None
@@ -315,7 +326,9 @@ class PicnicAPI:
             if url == "http://picnic.app/nl/link/store/storefront":
                 # gtin unknown
                 return None
-            r = self.session.get(url, headers=_HEADERS, allow_redirects=False)
+            r = self.session.get(
+                url, headers=self._picnic_headers, allow_redirects=False
+            )
             maxRedirects -= 1
             if ";id=" in r.url:
                 # found the article id
