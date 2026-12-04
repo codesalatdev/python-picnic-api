@@ -27,7 +27,7 @@ DEFAULT_URL = "https://storefront-prod.{}.picnicinternational.com/api/{}"
 DEFAULT_COUNTRY_CODE = "NL"
 DEFAULT_API_VERSION = "15"
 _HEADERS = {
-    "x-picnic-agent": "30100;1.206.1-#15408",
+    "x-picnic-agent": "30100;1.252.0-#15626;",
     "x-picnic-did": "598F770380CA54B6",
 }
 

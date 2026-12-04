@@ -12,7 +12,7 @@ from python_picnic_api2.session import (
 )
 
 PICNIC_HEADERS = {
-    "x-picnic-agent": "30100;1.206.1-#15408",
+    "x-picnic-agent": "30100;1.252.0-#15626;",
     "x-picnic-did": "598F770380CA54B6",
 }
 
