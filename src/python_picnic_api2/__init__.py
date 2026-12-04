@@ -47,5 +47,5 @@ __all__ = [
     "OrderArticle",
 ]
 __title__ = "python-picnic-api"
-__version__ = "2.0.2"
+__version__ = "2.0.3"
 __author__ = "Mike Brink"
