@@ -27,7 +27,10 @@ from .session import (
 DEFAULT_URL = "https://storefront-prod.{}.picnicinternational.com/api/{}"
 DEFAULT_COUNTRY_CODE = "NL"
 DEFAULT_API_VERSION = "15"
-_PICNIC_AGENT = "30100;1.252.0-#15626;"
+# Pinned below app 1.224: newer agents get the /pages/ endpoints as a
+# {"layout", "script"} wrapper (1.224-1.246) or React Server Components (1.247+),
+# which the PML parsers do not handle.
+_PICNIC_AGENT = "30100;1.206.1-#15408"
 
 
 class PicnicAPI:
