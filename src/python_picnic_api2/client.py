@@ -1,3 +1,4 @@
+import json
 import secrets
 from hashlib import md5
 from urllib.parse import quote
@@ -16,6 +17,7 @@ from .models import (
     SearchResult,
     User,
     pml,
+    rsc,
 )
 from .session import (
     Picnic2FAError,
@@ -28,6 +30,13 @@ DEFAULT_URL = "https://storefront-prod.{}.picnicinternational.com/api/{}"
 DEFAULT_COUNTRY_CODE = "NL"
 DEFAULT_API_VERSION = "15"
 _PICNIC_AGENT = "30100;1.252.0-#15626;"
+# Server action the app calls to load search results when the search page is
+# served as React Server Components.
+_SEARCH_ACTION = "act_fetchSearchResults_169995c7443462f7"
+
+
+def _is_rsc(response) -> bool:
+    return response.headers.get("content-type", "").startswith(rsc.CONTENT_TYPE)
 
 
 class PicnicAPI:
@@ -87,12 +96,52 @@ class PicnicAPI:
         # Make the request, add special picnic headers if needed
         headers = self._picnic_headers if add_picnic_headers else None
         response = self.session.get(url, headers=headers)
-        body = self._parse_json(response, url)
+        return self._checked_json(response, url)
 
+    def _checked_json(self, response, url: str):
+        body = self._parse_json(response, url)
         if self._contains_auth_error(body):
             raise PicnicAuthError("Picnic authentication error")
-
         return body
+
+    @staticmethod
+    def _decode_rsc(response, url: str):
+        if response.status_code >= 400:
+            body = response.text[:200]
+            raise PicnicAPIError(
+                f"Picnic API returned HTTP {response.status_code} for {url}: {body!r}",
+                status_code=response.status_code,
+                body=body,
+            )
+        return rsc.decode(response.content)
+
+    def _get_page(self, path: str) -> tuple[object, bool]:
+        """GET a ``/pages/`` endpoint and return ``(data, is_rsc)``.
+
+        Newer app versions get some pages as React Server Components
+        (``text/x-component``) instead of PML JSON; those are decoded with
+        :func:`rsc.decode`.
+        """
+        url = self._base_url + path
+        response = self.session.get(url, headers=self._picnic_headers)
+        if _is_rsc(response):
+            return self._decode_rsc(response, url), True
+        return self._checked_json(response, url), False
+
+    def _run_action(self, action_id: str, params: dict):
+        """Call an RSC server action the way the app does and decode its result."""
+        url = f"{self._base_url}/pages/action/{action_id}"
+        response = self.session.post(
+            url, json={"params": json.dumps([params])}, headers=self._picnic_headers
+        )
+        if _is_rsc(response):
+            return self._decode_rsc(response, url)
+        body = str(self._checked_json(response, url))[:200]
+        raise PicnicAPIError(
+            f"Picnic server action {action_id} returned no RSC payload: {body!r}",
+            status_code=response.status_code,
+            body=body,
+        )
 
     def _post(
         self, path: str, data=None, base_url_override=None, add_picnic_headers=False
@@ -204,8 +253,27 @@ class PicnicAPI:
 
     def search(self, term: str) -> SearchResult:
         path = f"/pages/search-page-results?search_term={quote(term)}"
-        raw_results = self._get(path, add_picnic_headers=True)
-        return SearchResult.from_page(raw_results)
+        data, is_rsc = self._get_page(path)
+        if not is_rsc:
+            return SearchResult.from_page(data)
+
+        # The RSC page only renders the search shell; the app loads the results
+        # through a server action, using the ids the page assigned to the search.
+        params = next(
+            (node for node in pml.walk(data) if "searchSessionId" in node), None
+        )
+        if params is None:
+            raise PicnicParseError(
+                "Could not find the search parameters",
+                endpoint="search-page-results",
+            )
+        results = self._run_action(_SEARCH_ACTION, {
+            "requestedSorting": "RELEVANCE",
+            "searchId": params["searchId"],
+            "searchQuery": term,
+            "searchSessionId": params["searchSessionId"],
+        })
+        return SearchResult.from_rsc(results)
 
     def get_cart(self) -> Cart:
         return Cart.from_api(self._get("/cart", add_picnic_headers=True))
@@ -213,23 +281,40 @@ class PicnicAPI:
     def get_article(self, article_id: str, add_category=False) -> Article | None:
         path = f"/pages/product-details-page-root?id={article_id}" + \
             "&show_category_action=true"
-        data = self._get(path, add_picnic_headers=True)
+        data, is_rsc = self._get_page(path)
 
-        article = Article.from_page(data, article_id)
+        parse = Article.from_rsc if is_rsc else Article.from_page
+        article = parse(data, article_id)
         if article is None:
             return None
 
         if add_category:
-            cat_ids = Article.category_ids_from_page(data)
-            if cat_ids is None:
+            article.category = (
+                self._rsc_article_category(data, article_id) if is_rsc
+                else self._page_article_category(data)
+            )
+            if article.category is None:
                 raise PicnicParseError(
                     f"Could not extract category from article with id {article_id}",
                     endpoint="product-details-page-root",
                 )
-            _, l2_id, l3_id = cat_ids
-            article.category = self.get_category_by_ids(l2_id, l3_id)
 
         return article
+
+    def _page_article_category(self, data) -> Category | None:
+        cat_ids = Article.category_ids_from_page(data)
+        if cat_ids is None:
+            return None
+        _, l2_id, l3_id = cat_ids
+        return self.get_category_by_ids(l2_id, l3_id)
+
+    def _rsc_article_category(self, data, article_id: str) -> Category | None:
+        overview = Article.category_overview_from_rsc(data, article_id)
+        if overview is None:
+            return None
+        l2_id, path = overview
+        overview_data, _ = self._get_page(path)
+        return Category.from_rsc_overview(overview_data, l2_id)
 
     def get_article_category(self, article_id: str):
         """Return the raw category payload for an article.

@@ -1,4 +1,6 @@
+import json
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -16,14 +18,21 @@ PICNIC_HEADERS = {
     "x-picnic-agent": "30100;1.252.0-#15626;",
     "x-picnic-did": DEVICE_ID,
 }
+RSC_HEADERS = {"content-type": "text/x-component"}
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def _fixture(name: str) -> bytes:
+    return (FIXTURES / name).read_bytes()
 
 
 class TestClient(unittest.TestCase):
     class MockResponse:
-        def __init__(self, json_data, status_code, content=b"data"):
+        def __init__(self, json_data, status_code, content=b"data", headers=None):
             self.json_data = json_data
             self.status_code = status_code
             self.content = content
+            self.headers = headers or {"content-type": "application/json"}
 
         @property
         def text(self):
@@ -265,6 +274,63 @@ class TestClient(unittest.TestCase):
         )
 
         assert article is None
+
+    def test_search_rsc(self):
+        # The RSC search page is only a shell; results come from a server action
+        # that must reuse the search ids assigned by the page.
+        self.session_mock().get.return_value = self.MockResponse(
+            None, 200, _fixture("search_page_rsc_nl.rsc"), RSC_HEADERS)
+        self.session_mock().post.return_value = self.MockResponse(
+            None, 200, _fixture("search_results_rsc_nl.rsc"), RSC_HEADERS)
+
+        result = self.client.search("melk")
+
+        self.session_mock().post.assert_called_once_with(
+            self.expected_base_url
+            + "/pages/action/act_fetchSearchResults_169995c7443462f7",
+            json={"params": json.dumps([{
+                "requestedSorting": "RELEVANCE",
+                "searchId": "055cd542-a201-4a6e-8018-299fcd214c0c",
+                "searchQuery": "melk",
+                "searchSessionId": "055cd542-a201-4b6e-bbf5-d255c4870713",
+            }])},
+            headers=PICNIC_HEADERS,
+        )
+        self.assertEqual(
+            [(item.id, item.display_price) for item in result.items],
+            [("s1004201", 189), ("s1010381", 149), ("s1155678", 119)],
+        )
+
+    def test_search_rsc_action_auth_error(self):
+        self.session_mock().get.return_value = self.MockResponse(
+            None, 200, _fixture("search_page_rsc_nl.rsc"), RSC_HEADERS)
+        self.session_mock().post.return_value = self.MockResponse(
+            {"error": {"code": "AUTH_ERROR"}}, 200)
+
+        with self.assertRaises(PicnicAuthError):
+            self.client.search("melk")
+
+    def test_get_article_rsc_with_category(self):
+        self.session_mock().get.side_effect = [
+            self.MockResponse(
+                None, 200, _fixture("product_details_page_rsc_nl.rsc"), RSC_HEADERS),
+            self.MockResponse(
+                None, 200, _fixture("category_overview_rsc_nl.rsc"), RSC_HEADERS),
+        ]
+
+        article = self.client.get_article("s1016222", add_category=True)
+
+        self.session_mock().get.assert_called_with(
+            self.expected_base_url + "/pages/category-product-overview"
+            "?category_id=21887&selling_unit_id=s1016222",
+            headers=PICNIC_HEADERS,
+        )
+        self.assertEqual(article.name, "Picnic Aromatico filterkoffie")
+        self.assertEqual(article.price, 799)
+        self.assertEqual(
+            (article.category.l2_id, article.category.l3_id, article.category.name),
+            (21887, 22600, "Regular"),
+        )
 
     def test_get_article_by_gtin(self):
         self.client.get_article_by_gtin("123456789")

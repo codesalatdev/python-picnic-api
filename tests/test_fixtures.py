@@ -1,7 +1,9 @@
-"""Golden tests against real (trimmed) Picnic PML payloads in tests/fixtures/.
+"""Golden tests against real (trimmed) Picnic page payloads in tests/fixtures/.
 
-These fixtures were captured from the live DE storefront via
-``scripts/capture_fixtures.py`` and trimmed to a few real nodes. They guard
+The ``.json`` fixtures were captured from the live storefronts via
+``scripts/capture_fixtures.py`` and trimmed to a few real nodes. The ``.rsc``
+fixtures are React Server Components responses the NL storefront sends to app
+1.252.0, trimmed the same way with account-specific counts zeroed. They guard
 against layout drift that hand-written mocks would miss.
 """
 
@@ -13,12 +15,14 @@ import pytest
 from python_picnic_api2.models import (
     Article,
     Cart,
+    Category,
     Delivery,
     DeliverySlots,
     DeliverySummary,
     SearchResult,
     User,
     pml,
+    rsc,
 )
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -31,6 +35,10 @@ def _load(name: str) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def _load_rsc(name: str):
+    return rsc.decode((FIXTURES / name).read_bytes())
+
+
 def test_search_page_de_real():
     result = SearchResult.from_page(_load("search_page_de.json"))
     assert len(result.items) >= 1
@@ -40,6 +48,16 @@ def test_search_page_de_real():
     assert isinstance(first.display_price, int)
     # .raw preserves the untouched tile payload.
     assert first.raw["sellingUnit"]["id"] == first.id
+
+
+def test_search_page_layout_wrapped_de_real():
+    # App 1.252.0 wraps the page in {"layout": ..., "script": ...}.
+    result = SearchResult.from_page(_load("search_page_layout_de.json"))
+    assert [(item.name, item.display_price) for item in result.items] == [
+        ("Gut&Günstig Caffè Crema & Aroma", 999),
+        ("Lavazza Caffè Crema e Aroma Bohnen", 1999),
+        ("Eduscho Lieblingskaffee gemahlen", 499),
+    ]
 
 
 def test_product_details_page_de_real():
@@ -133,6 +151,56 @@ def test_category_page_nl_real():
     node = pml.find(data, id="vertical-article-tiles-sub-header-22600")
     assert node is not None
     assert pml.accessibility_label(node) == "Regular"
+
+
+def test_search_results_rsc_nl_real():
+    result = SearchResult.from_rsc(_load_rsc("search_results_rsc_nl.rsc"))
+    first = result.items[0]
+    assert [item.id for item in result.items] == ["s1004201", "s1010381", "s1155678"]
+    assert first.name == "Campina Halfvolle melk"
+    assert first.display_price == 189
+    assert first.unit_quantity == "1.5 liter"
+    assert first.image_id.startswith("752348d6")
+    assert first.price_ranges == [{"price": 189, "from_quantity": 1}]
+    assert first.raw["type"] == "sellable"
+
+
+def test_product_details_page_rsc_nl_real():
+    # Same product as product_details_page_nl.json, served as RSC.
+    article = Article.from_rsc(
+        _load_rsc("product_details_page_rsc_nl.rsc"), "s1016222")
+    assert article.product_name == "Aromatico filterkoffie"
+    assert article.producer == "Picnic"
+    assert article.name == "Picnic Aromatico filterkoffie"
+    assert article.unit_quantity == "500 gram"
+    assert article.price_per_unit == "€15.98/kg"
+    assert article.price == 799
+    assert article.original_price is None
+    assert article.image_id.startswith("cde78c1e")
+    assert article.description.startswith("Eerste hulp bij wakker worden")
+    assert not article.description.endswith("\n")
+    assert article.highlights == [
+        "Medium gebrand, **rond** en **evenwichtig**",
+        "**Smaaksterkte:** 6 van 12",
+        "Meer __**Prijskampioenen**__ >",
+    ]
+
+
+def test_product_details_discount_rsc_nl_real():
+    # The pre-sale price comes in euros (9.59) and must end up in cents.
+    data = _load_rsc("product_details_discount_rsc_nl.rsc")
+    article = Article.from_rsc(data, "s1001546")
+    assert (article.price, article.original_price) == (719, 959)
+    assert Article.category_overview_from_rsc(data, "s1001546") == (
+        21887,
+        "/pages/category-product-overview?category_id=21887&selling_unit_id=s1001546",
+    )
+
+
+def test_category_overview_rsc_nl_real():
+    category = Category.from_rsc_overview(
+        _load_rsc("category_overview_rsc_nl.rsc"), 21887)
+    assert (category.l2_id, category.l3_id, category.name) == (21887, 22600, "Regular")
 
 
 # The domain-JSON endpoints (user, cart, deliveries, slots) return clean JSON

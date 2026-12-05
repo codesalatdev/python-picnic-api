@@ -1,8 +1,14 @@
-"""Article model, parsed from the ``product-details-page-root`` PML page."""
+"""Article model, parsed from the ``product-details-page-root`` page.
+
+The page is PML JSON for older app versions and an RSC tree (see :mod:`.rsc`)
+for newer ones; :meth:`Article.from_page` and :meth:`Article.from_rsc` handle
+each.
+"""
 
 from .base import PicnicModel
 from .category import Category
 from .pml import find, find_all, on_press_target, strip_colors, text_of, walk
+from .rsc import suffix_text
 
 # The container holding the article's title/producer/quantity text nodes.
 _MAIN_CONTAINER_ID = "product-details-page-root-main-container"
@@ -16,6 +22,15 @@ _HIGHLIGHTS_ID = "product-page-highlights"
 _BUNDLE_ITEM_PREFIX = "product-page-bundle-item-"
 # Leading characters that mark a price-per-unit line (e.g. "€1.15/L").
 _CURRENCY = "€$£"
+
+
+def _rsc_view_model(data, article_id: str) -> dict | None:
+    """Return the RSC product view model for ``article_id``, if present."""
+    for node in walk(data):
+        view_model = node.get("viewModel")
+        if isinstance(view_model, dict) and view_model.get("id") == article_id:
+            return view_model
+    return None
 
 
 def _bundle_variant_ids(data, article_id: str) -> list[str]:
@@ -257,6 +272,55 @@ class Article(PicnicModel):
             return None
         target = on_press_target(button)
         return Category.parse_deeplink(target) if target else None
+
+    @classmethod
+    def from_rsc(cls, data, article_id: str) -> "Article | None":
+        """Build an :class:`Article` from an RSC ``product-details-page-root`` tree.
+
+        Reads the product's view model, which carries the fields directly.
+        Returns ``None`` when the page has no view model for ``article_id``.
+        """
+        view_model = _rsc_view_model(data, article_id)
+        if view_model is None:
+            return None
+
+        product_name = view_model.get("title")
+        producer = view_model.get("subtitle")
+        suffixes = view_model.get("suffixes")
+        price = view_model.get("price") or {}
+        # The pre-sale price is given in euros, not cents.
+        reference_price = price.get("referencePriceValue")
+        images = view_model.get("images") or []
+        description = (view_model.get("description") or {}).get("main")
+
+        return cls(
+            id=article_id,
+            name=" ".join(part for part in (producer, product_name) if part) or None,
+            product_name=product_name,
+            producer=producer,
+            unit_quantity=suffix_text(suffixes, "TEXT"),
+            price_per_unit=suffix_text(suffixes, "UNIT_PRICE"),
+            price=price.get("basePrice"),
+            original_price=(
+                round(reference_price * 100) if reference_price is not None else None
+            ),
+            image_id=images[0].get("id") if images else None,
+            description=description.strip() if description else None,
+            highlights=[
+                highlight["titleMarkdown"]
+                for highlight in view_model.get("highlights") or []
+                if highlight.get("titleMarkdown")
+            ],
+            raw=data,
+        )
+
+    @staticmethod
+    def category_overview_from_rsc(data, article_id: str) -> tuple[int, str] | None:
+        """Return ``(l2_id, overview page path)`` from an RSC product page."""
+        view_model = _rsc_view_model(data, article_id)
+        if view_model is None:
+            return None
+        return Category.parse_overview_deeplink(view_model.get("categoryDeeplink"))
 
 
 __all__ = ["Article"]
