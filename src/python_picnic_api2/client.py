@@ -29,7 +29,11 @@ from .session import (
 DEFAULT_URL = "https://storefront-prod.{}.picnicinternational.com/api/{}"
 DEFAULT_COUNTRY_CODE = "NL"
 DEFAULT_API_VERSION = "15"
-_PICNIC_AGENT = "30100;1.252.0-#15626;"
+# Pinned to an app version that still gets the /pages/ endpoints as PML JSON.
+# Newer agents get them as a {"layout", "script"} wrapper (1.224-1.246) or as
+# React Server Components (1.247+). Both are parsed too, chosen by the response's
+# content type, but RSC search depends on _SEARCH_ACTION.
+_PICNIC_AGENT = "30100;1.206.1-#15408"
 # Server action the app calls to load search results when the search page is
 # served as React Server Components.
 _SEARCH_ACTION = "act_fetchSearchResults_169995c7443462f7"
