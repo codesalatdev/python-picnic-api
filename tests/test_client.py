@@ -290,15 +290,18 @@ class TestClient(unittest.TestCase):
             + "/pages/action/act_fetchSearchResults_169995c7443462f7",
             json={"params": json.dumps([{
                 "requestedSorting": "RELEVANCE",
-                "searchId": "055cd542-a201-4a6e-8018-299fcd214c0c",
+                "searchId": "bf91a78e-a201-473e-aea5-2b7fa0cdc252",
                 "searchQuery": "melk",
-                "searchSessionId": "055cd542-a201-4b6e-bbf5-d255c4870713",
+                "searchSessionId": "bf91a78e-a201-483e-b6fd-356e363f0929",
             }])},
             headers=PICNIC_HEADERS,
         )
         self.assertEqual(
             [(item.id, item.display_price) for item in result.items],
-            [("s1004201", 189), ("s1010381", 149), ("s1155678", 119)],
+            [
+                ("s1132274", 193), ("s1012464", 199),
+                ("s1012407", 139), ("s1132275", 197),
+            ],
         )
 
     def test_search_rsc_action_auth_error(self):

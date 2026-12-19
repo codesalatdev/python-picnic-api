@@ -3,8 +3,9 @@
 The ``.json`` fixtures were captured from the live storefronts via
 ``scripts/capture_fixtures.py`` and trimmed to a few real nodes. The ``.rsc``
 fixtures are React Server Components responses the NL storefront sends to app
-1.252.0, trimmed the same way with account-specific counts zeroed. They guard
-against layout drift that hand-written mocks would miss.
+1.252.0, trimmed the same way, without the account's cart and with per-account
+counts and favorites zeroed. They guard against layout drift that hand-written
+mocks would miss.
 """
 
 import json
@@ -154,14 +155,18 @@ def test_category_page_nl_real():
 
 
 def test_search_results_rsc_nl_real():
+    # The fixture lists s1132274 under both the supermarket and the fresh-market
+    # store; s1132275 only under the fresh market.
     result = SearchResult.from_rsc(_load_rsc("search_results_rsc_nl.rsc"))
     first = result.items[0]
-    assert [item.id for item in result.items] == ["s1004201", "s1010381", "s1155678"]
-    assert first.name == "Campina Halfvolle melk"
-    assert first.display_price == 189
-    assert first.unit_quantity == "1.5 liter"
-    assert first.image_id.startswith("752348d6")
-    assert first.price_ranges == [{"price": 189, "from_quantity": 1}]
+    assert [item.id for item in result.items] == [
+        "s1132274", "s1012464", "s1012407", "s1132275",
+    ]
+    assert first.name == "Streekproducten Boerenmelk halfvol"
+    assert first.display_price == 193
+    assert first.unit_quantity == "1 liter"
+    assert first.image_id.startswith("05d70fe7")
+    assert first.price_ranges == [{"price": 193, "from_quantity": 1}]
     assert first.raw["type"] == "sellable"
 
 
@@ -187,13 +192,13 @@ def test_product_details_page_rsc_nl_real():
 
 
 def test_product_details_discount_rsc_nl_real():
-    # The pre-sale price comes in euros (9.59) and must end up in cents.
+    # The pre-sale price comes in euros (6.19) and must end up in cents.
     data = _load_rsc("product_details_discount_rsc_nl.rsc")
-    article = Article.from_rsc(data, "s1001546")
-    assert (article.price, article.original_price) == (719, 959)
-    assert Article.category_overview_from_rsc(data, "s1001546") == (
+    article = Article.from_rsc(data, "s1045063")
+    assert (article.price, article.original_price) == (599, 619)
+    assert Article.category_overview_from_rsc(data, "s1045063") == (
         21887,
-        "/pages/category-product-overview?category_id=21887&selling_unit_id=s1001546",
+        "/pages/category-product-overview?category_id=21887&selling_unit_id=s1045063",
     )
 
 

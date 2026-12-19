@@ -76,11 +76,19 @@ class SearchResult(PicnicModel):
         same ``price``/``from_quantity`` keys as the PML tiles. ``max_count``,
         ``unit_quantity_sub`` and ``sole_article_id`` are not part of the view
         model and stay ``None``.
+
+        Results are listed per store (supermarket, fresh market, ...) and a
+        product can appear in several; each product is returned once, at its
+        first position.
         """
         items: list[SearchResultItem] = []
+        seen: set[str] = set()
         for node in walk(data):
             if node.get("type") != "sellable" or not isinstance(node.get("id"), str):
                 continue
+            if node["id"] in seen:
+                continue
+            seen.add(node["id"])
             title = (node.get("title") or {}).get("title")
             brand = (node.get("subtitle") or {}).get("text")
             price = node.get("price") or {}

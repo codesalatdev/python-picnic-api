@@ -316,11 +316,20 @@ class Article(PicnicModel):
 
     @staticmethod
     def category_overview_from_rsc(data, article_id: str) -> tuple[int, str] | None:
-        """Return ``(l2_id, overview page path)`` from an RSC product page."""
+        """Return ``(l2_id, overview page path)`` from an RSC product page.
+
+        The overview deep-link is the payload of the category button's
+        ``open-deeplink`` action, under the view model's ``categoryInteraction``.
+        """
         view_model = _rsc_view_model(data, article_id)
         if view_model is None:
             return None
-        return Category.parse_overview_deeplink(view_model.get("categoryDeeplink"))
+        deeplink = next(
+            (node["deeplink"] for node in walk(view_model.get("categoryInteraction"))
+             if isinstance(node.get("deeplink"), str)),
+            None,
+        )
+        return Category.parse_overview_deeplink(deeplink)
 
 
 __all__ = ["Article"]
