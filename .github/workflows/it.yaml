@@ -2,13 +2,33 @@ name: Regular Integration Tests
 
 on:
   schedule:
-    # * is a special character in YAML so you have to quote this string
-    - cron:  '0 0 */7 * *'
+    # Daily. Tests that change the cart run on Mondays only, see below.
+    - cron: '0 5 * * *'
   workflow_dispatch:
 
 jobs:
   test:
+    name: test (${{ matrix.country }}, ${{ matrix.agent && 'app agent' || 'pinned agent' }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # "agent" sends the current app's x-picnic-agent instead of the
+        # library's pinned one, so the page formats Picnic serves to the app
+        # (React Server Components in NL) are tested before the pin has to move.
+        # Keep it at the app version the RSC parsers were built against.
+        include:
+          - country: DE
+            token: PICNIC_AUTH_TOKEN
+            cart: true
+          - country: DE
+            token: PICNIC_AUTH_TOKEN
+            agent: "30100;1.252.0-#15626;"
+          - country: NL
+            token: PICNIC_AUTH_TOKEN_NL
+          - country: NL
+            token: PICNIC_AUTH_TOKEN_NL
+            agent: "30100;1.252.0-#15626;"
 
     steps:
     - uses: actions/checkout@v7
@@ -30,7 +50,15 @@ jobs:
 
     - name: Test with pytest
       env:
-        AUTH_TOKEN: ${{ secrets.PICNIC_AUTH_TOKEN }}
-        COUNTRY_CODE: ${{ secrets.PICNIC_COUNTRY_CODE }}
+        AUTH_TOKEN: ${{ secrets[matrix.token] }}
+        COUNTRY_CODE: ${{ matrix.country }}
+        PICNIC_AGENT: ${{ matrix.agent }}
+        RUN_CART: ${{ matrix.cart }}
       run: |
-        uv run pytest -v integration_tests
+        # Cart tests empty the account's cart: only one job per account runs
+        # them, on Mondays and on manual runs.
+        if [ "$RUN_CART" = true ] && { [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || [ "$(date -u +%u)" = 1 ]; }; then
+          uv run pytest -v integration_tests
+        else
+          uv run pytest -v -m "not cart" integration_tests
+        fi
