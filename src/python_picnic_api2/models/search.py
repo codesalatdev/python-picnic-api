@@ -41,7 +41,9 @@ class SearchResult(PicnicModel):
         """Build a :class:`SearchResult` from a ``search-page-results`` payload.
 
         Finds ``SELLING_UNIT_TILE`` nodes anywhere in the tree, merges each
-        node's ``sellingUnit`` payload with its ``sole_article_id``.
+        node's ``sellingUnit`` payload with its ``sole_article_id``. A product
+        can be listed more than once (e.g. in several sections); it is returned
+        once, at its first position.
         """
         body = data.get("body", {}) if isinstance(data, dict) else {}
         nodes = find_all(
@@ -50,8 +52,12 @@ class SearchResult(PicnicModel):
         )
 
         items: list[SearchResultItem] = []
+        seen: set[str] = set()
         for node in nodes:
             fields = dict(node.get("sellingUnit", {}))
+            if fields.get("id") in seen:
+                continue
+            seen.add(fields.get("id"))
             sole_ids = _SOLE_ARTICLE_ID_PATTERN.findall(json.dumps(node))
             if sole_ids:
                 fields["sole_article_id"] = sole_ids[0]
