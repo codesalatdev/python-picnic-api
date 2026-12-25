@@ -152,6 +152,20 @@ class TestClient(unittest.TestCase):
         self.assertEqual(result.items[0].name, "Lavazza")
         self.assertEqual(result.items[0].display_price, 1799)
 
+    def test_search_skips_repeated_tiles(self):
+        # DE search pages list some products in more than one section.
+        tile = {"type": "SELLING_UNIT_TILE",
+                "sellingUnit": {"id": "s1019822", "name": "Lavazza"}}
+        other = {"type": "SELLING_UNIT_TILE",
+                 "sellingUnit": {"id": "s1135762", "name": "Gut&Günstig"}}
+        self.session_mock().get.return_value = self.MockResponse(
+            {"body": {"child": {"children": [tile, other, tile]}}}, 200
+        )
+
+        result = self.client.search("kaffee")
+
+        self.assertEqual([item.id for item in result.items], ["s1019822", "s1135762"])
+
     def test_search_encoding(self):
         self.session_mock().get.return_value = self.MockResponse(
             {"body": {"child": {}}}, 200
