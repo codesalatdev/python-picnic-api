@@ -161,6 +161,20 @@ class TestClient(unittest.TestCase):
         self.assertEqual(result.items[0].name, "Lavazza")
         self.assertEqual(result.items[0].display_price, 1799)
 
+    def test_search_skips_repeated_tiles(self):
+        # DE search pages list some products in more than one section.
+        tile = {"type": "SELLING_UNIT_TILE",
+                "sellingUnit": {"id": "s1019822", "name": "Lavazza"}}
+        other = {"type": "SELLING_UNIT_TILE",
+                 "sellingUnit": {"id": "s1135762", "name": "Gut&Günstig"}}
+        self.session_mock().get.return_value = self.MockResponse(
+            {"body": {"child": {"children": [tile, other, tile]}}}, 200
+        )
+
+        result = self.client.search("kaffee")
+
+        self.assertEqual([item.id for item in result.items], ["s1019822", "s1135762"])
+
     def test_search_encoding(self):
         self.session_mock().get.return_value = self.MockResponse(
             {"body": {"child": {}}}, 200
@@ -333,6 +347,29 @@ class TestClient(unittest.TestCase):
         self.assertEqual(
             (article.category.l2_id, article.category.l3_id, article.category.name),
             (21887, 22600, "Regular"),
+        )
+
+    def test_get_article_rsc_with_category_deeplink(self):
+        # DE RSC pages link the category itself; it resolves via the L2 page.
+        self.session_mock().get.side_effect = [
+            self.MockResponse(
+                None, 200, _fixture("product_details_page_rsc_de.rsc"), RSC_HEADERS),
+            self.MockResponse({"children": [{
+                "id": "vertical-article-tiles-sub-header-19626",
+                "pml": {"component": {"accessibilityLabel": "H-Milch"}},
+            }]}, 200),
+        ]
+
+        article = self.client.get_article("s1018620", add_category=True)
+
+        self.session_mock().get.assert_called_with(
+            self.expected_base_url + "/pages/L2-category-page-root"
+            "?category_id=19400&l3_category_id=19626",
+            headers=PICNIC_HEADERS,
+        )
+        self.assertEqual(
+            (article.category.l2_id, article.category.l3_id, article.category.name),
+            (19400, 19626, "H-Milch"),
         )
 
     def test_get_article_by_gtin(self):

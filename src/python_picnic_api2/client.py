@@ -313,7 +313,12 @@ class PicnicAPI:
         return self.get_category_by_ids(l2_id, l3_id)
 
     def _rsc_article_category(self, data, article_id: str) -> Category | None:
-        overview = Article.category_overview_from_rsc(data, article_id)
+        deeplink = Article.category_deeplink_from_rsc(data, article_id)
+        cat_ids = Category.parse_deeplink(deeplink)
+        if cat_ids is not None:
+            _, l2_id, l3_id = cat_ids
+            return self.get_category_by_ids(l2_id, l3_id)
+        overview = Category.parse_overview_deeplink(deeplink)
         if overview is None:
             return None
         l2_id, path = overview

@@ -277,14 +277,16 @@ class Article(PicnicModel):
     def from_rsc(cls, data, article_id: str) -> "Article | None":
         """Build an :class:`Article` from an RSC ``product-details-page-root`` tree.
 
-        Reads the product's view model, which carries the fields directly.
+        Reads the product's view model, which carries the fields directly. Its
+        ``headerTitle`` is the product name the PML page shows; ``title`` can be
+        a shorter or longer variant, so it is only a fallback.
         Returns ``None`` when the page has no view model for ``article_id``.
         """
         view_model = _rsc_view_model(data, article_id)
         if view_model is None:
             return None
 
-        product_name = view_model.get("title")
+        product_name = view_model.get("headerTitle") or view_model.get("title")
         producer = view_model.get("subtitle")
         suffixes = view_model.get("suffixes")
         price = view_model.get("price") or {}
@@ -315,21 +317,22 @@ class Article(PicnicModel):
         )
 
     @staticmethod
-    def category_overview_from_rsc(data, article_id: str) -> tuple[int, str] | None:
-        """Return ``(l2_id, overview page path)`` from an RSC product page.
+    def category_deeplink_from_rsc(data, article_id: str) -> str | None:
+        """Return the deep-link of the category button on an RSC product page.
 
-        The overview deep-link is the payload of the category button's
-        ``open-deeplink`` action, under the view model's ``categoryInteraction``.
+        It is the payload of the button's ``open-deeplink`` action, under the
+        view model's ``categoryInteraction``. Depending on the storefront it is a
+        category deep-link (see :meth:`Category.parse_deeplink`) or a
+        category-overview page (see :meth:`Category.parse_overview_deeplink`).
         """
         view_model = _rsc_view_model(data, article_id)
         if view_model is None:
             return None
-        deeplink = next(
+        return next(
             (node["deeplink"] for node in walk(view_model.get("categoryInteraction"))
              if isinstance(node.get("deeplink"), str)),
             None,
         )
-        return Category.parse_overview_deeplink(deeplink)
 
 
 __all__ = ["Article"]

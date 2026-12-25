@@ -2,10 +2,10 @@
 
 The ``.json`` fixtures were captured from the live storefronts via
 ``scripts/capture_fixtures.py`` and trimmed to a few real nodes. The ``.rsc``
-fixtures are React Server Components responses the NL storefront sends to app
-1.252.0, trimmed the same way, without the account's cart and with per-account
-counts and favorites zeroed. They guard against layout drift that hand-written
-mocks would miss.
+fixtures are React Server Components responses the NL and DE storefronts send
+to app 1.252.0, trimmed the same way, without the account's cart and with
+per-account counts and favorites zeroed. They guard against layout drift that
+hand-written mocks would miss.
 """
 
 import json
@@ -168,6 +168,8 @@ def test_search_results_rsc_nl_real():
     assert first.image_id.startswith("05d70fe7")
     assert first.price_ranges == [{"price": 193, "from_quantity": 1}]
     assert first.raw["type"] == "sellable"
+    # The tile title "halfvolle melk" carries the "Bio " prefix separately.
+    assert result.items[1].name == "Picnic Bio halfvolle melk"
 
 
 def test_product_details_page_rsc_nl_real():
@@ -196,10 +198,26 @@ def test_product_details_discount_rsc_nl_real():
     data = _load_rsc("product_details_discount_rsc_nl.rsc")
     article = Article.from_rsc(data, "s1045063")
     assert (article.price, article.original_price) == (599, 619)
-    assert Article.category_overview_from_rsc(data, "s1045063") == (
+    assert Category.parse_overview_deeplink(
+        Article.category_deeplink_from_rsc(data, "s1045063")
+    ) == (
         21887,
         "/pages/category-product-overview?category_id=21887&selling_unit_id=s1045063",
     )
+
+
+def test_product_details_page_rsc_de_real():
+    # Same product as product_details_page_de.json, served as RSC to app 1.252.0.
+    data = _load_rsc("product_details_page_rsc_de.rsc")
+    article = Article.from_rsc(data, "s1018620")
+    # The view model's "title" is "H-Vollmilch 3,5% Fett"; "headerTitle" is the
+    # name the PML page shows.
+    assert article.name == "Gut&Günstig H-Vollmilch 3,5%"
+    assert (article.price, article.unit_quantity) == (95, "1L")
+    # DE links the category itself instead of an overview page.
+    assert Category.parse_deeplink(
+        Article.category_deeplink_from_rsc(data, "s1018620")
+    ) == (24410, 19400, 19626)
 
 
 def test_category_overview_rsc_nl_real():
