@@ -42,6 +42,11 @@ select = [
   "FIX"
 ]
 
+[tool.pytest.ini_options]
+markers = [
+  "cart: changes the account's shopping cart",
+]
+
 [dependency-groups]
 dev = [
     "pytest>=9.2.0",

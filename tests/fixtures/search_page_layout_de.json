@@ -1,0 +1,93 @@
+{
+  "layout": {
+    "id": "search-page-results",
+    "header": null,
+    "presentation": {
+      "type": "FULL_SCREEN",
+      "style": {
+        "backgroundColor": "#ffffff"
+      }
+    },
+    "body": {
+      "type": "STATE_BOUNDARY",
+      "id": "GlobalState",
+      "child": {
+        "type": "STACK",
+        "children": [
+          {
+            "type": "SELLING_UNIT_TILE",
+            "sellingUnit": {
+              "id": "s1135762",
+              "decorators": [],
+              "display_price": 999,
+              "image_id": "4e9a59e381a1058a685d45198f12be905f5bb93181d1815b5d302f1b8ecfc018",
+              "max_count": 99,
+              "name": "Gut&Günstig Caffè Crema & Aroma",
+              "price_ranges": [
+                {
+                  "price": 999,
+                  "from_quantity": 1
+                }
+              ],
+              "unit_quantity": "1kg"
+            },
+            "sellingUnitImageConfiguration": {
+              "derivativeType": "padded",
+              "extension": "webp",
+              "id": "4e9a59e381a1058a685d45198f12be905f5bb93181d1815b5d302f1b8ecfc018"
+            }
+          },
+          {
+            "type": "SELLING_UNIT_TILE",
+            "sellingUnit": {
+              "id": "s1019822",
+              "decorators": [],
+              "display_price": 1999,
+              "image_id": "4594f5354da33b2b0f2ddbf50ff5184d2830411ec44e8dcc455595a5b4789e62",
+              "max_count": 99,
+              "name": "Lavazza Caffè Crema e Aroma Bohnen",
+              "price_ranges": [
+                {
+                  "price": 1999,
+                  "from_quantity": 1
+                }
+              ],
+              "unit_quantity": "1kg"
+            },
+            "sellingUnitImageConfiguration": {
+              "derivativeType": "padded",
+              "extension": "webp",
+              "id": "81f13ce14df5ee2fb93297add4e1a583fa7a1001a5b6a56aa8f012d8344e56f9"
+            }
+          },
+          {
+            "type": "SELLING_UNIT_TILE",
+            "sellingUnit": {
+              "id": "s1125631",
+              "decorators": [],
+              "display_price": 499,
+              "image_id": "7664709ef8fdfa1e16ac2636e5294d45e30c95aee6ddf1efb4dffbb77878334d",
+              "max_count": 99,
+              "name": "Eduscho Lieblingskaffee gemahlen",
+              "price_ranges": [
+                {
+                  "price": 499,
+                  "from_quantity": 1
+                }
+              ],
+              "unit_quantity": "500g"
+            },
+            "sellingUnitImageConfiguration": {
+              "derivativeType": "padded",
+              "extension": "webp",
+              "id": "04e1ca69f3c39989a271be7fbccfe4fb2f88ab88918c0da59673b7acc75b7821"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "script": {
+    "getFilterProductsExpression2006355095": "(__sp, __cp) => {\n    const { searchState } = __cp;\n    if (searchState.utils === undefined) {\n        return __sp.v0;\n    }\n    return (searchState.utils &&\n        searchState.utils.getFilterProductsExpression &&\n        searchState.utils.getFilterProductsExpression(__sp.v0));\n}"
+  }
+}

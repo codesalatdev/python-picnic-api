@@ -1,8 +1,11 @@
-"""Golden tests against real (trimmed) Picnic PML payloads in tests/fixtures/.
+"""Golden tests against real (trimmed) Picnic page payloads in tests/fixtures/.
 
-These fixtures were captured from the live DE storefront via
-``scripts/capture_fixtures.py`` and trimmed to a few real nodes. They guard
-against layout drift that hand-written mocks would miss.
+The ``.json`` fixtures were captured from the live storefronts via
+``scripts/capture_fixtures.py`` and trimmed to a few real nodes. The ``.rsc``
+fixtures are React Server Components responses the NL and DE storefronts send
+to app 1.252.0, trimmed the same way, without the account's cart and with
+per-account counts and favorites zeroed. They guard against layout drift that
+hand-written mocks would miss.
 """
 
 import json
@@ -13,12 +16,14 @@ import pytest
 from python_picnic_api2.models import (
     Article,
     Cart,
+    Category,
     Delivery,
     DeliverySlots,
     DeliverySummary,
     SearchResult,
     User,
     pml,
+    rsc,
 )
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -31,6 +36,10 @@ def _load(name: str) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def _load_rsc(name: str):
+    return rsc.decode((FIXTURES / name).read_bytes())
+
+
 def test_search_page_de_real():
     result = SearchResult.from_page(_load("search_page_de.json"))
     assert len(result.items) >= 1
@@ -40,6 +49,16 @@ def test_search_page_de_real():
     assert isinstance(first.display_price, int)
     # .raw preserves the untouched tile payload.
     assert first.raw["sellingUnit"]["id"] == first.id
+
+
+def test_search_page_layout_wrapped_de_real():
+    # App 1.252.0 wraps the page in {"layout": ..., "script": ...}.
+    result = SearchResult.from_page(_load("search_page_layout_de.json"))
+    assert [(item.name, item.display_price) for item in result.items] == [
+        ("Gut&Günstig Caffè Crema & Aroma", 999),
+        ("Lavazza Caffè Crema e Aroma Bohnen", 1999),
+        ("Eduscho Lieblingskaffee gemahlen", 499),
+    ]
 
 
 def test_product_details_page_de_real():
@@ -133,6 +152,93 @@ def test_category_page_nl_real():
     node = pml.find(data, id="vertical-article-tiles-sub-header-22600")
     assert node is not None
     assert pml.accessibility_label(node) == "Regular"
+
+
+def test_search_results_rsc_nl_real():
+    # The fixture lists s1132274 under both the supermarket and the fresh-market
+    # store; s1132275 only under the fresh market.
+    result = SearchResult.from_rsc(_load_rsc("search_results_rsc_nl.rsc"))
+    first = result.items[0]
+    assert [item.id for item in result.items] == [
+        "s1132274", "s1012464", "s1012407", "s1132275",
+    ]
+    assert first.name == "Streekproducten Boerenmelk halfvol"
+    assert first.display_price == 193
+    assert first.unit_quantity == "1 liter"
+    assert first.image_id.startswith("05d70fe7")
+    assert first.price_ranges == [{"price": 193, "from_quantity": 1}]
+    assert first.raw["type"] == "sellable"
+    # The tile title "halfvolle melk" carries the "Bio " prefix separately.
+    assert result.items[1].name == "Picnic Bio halfvolle melk"
+
+
+def test_product_details_page_rsc_nl_real():
+    # Same product as product_details_page_nl.json, served as RSC.
+    article = Article.from_rsc(
+        _load_rsc("product_details_page_rsc_nl.rsc"), "s1016222")
+    assert article.product_name == "Aromatico filterkoffie"
+    assert article.producer == "Picnic"
+    assert article.name == "Picnic Aromatico filterkoffie"
+    assert article.unit_quantity == "500 gram"
+    assert article.price_per_unit == "€15.98/kg"
+    assert article.price == 799
+    assert article.original_price is None
+    assert article.image_id.startswith("cde78c1e")
+    assert article.description.startswith("Eerste hulp bij wakker worden")
+    assert not article.description.endswith("\n")
+    assert article.highlights == [
+        "Medium gebrand, **rond** en **evenwichtig**",
+        "**Smaaksterkte:** 6 van 12",
+        "Meer __**Prijskampioenen**__ >",
+    ]
+
+
+def test_product_details_discount_rsc_nl_real():
+    # The pre-sale price comes in euros (6.19) and must end up in cents.
+    data = _load_rsc("product_details_discount_rsc_nl.rsc")
+    article = Article.from_rsc(data, "s1045063")
+    assert (article.price, article.original_price) == (599, 619)
+    assert Category.parse_overview_deeplink(
+        Article.category_deeplink_from_rsc(data, "s1045063")
+    ) == (
+        21887,
+        "/pages/category-product-overview?category_id=21887&selling_unit_id=s1045063",
+    )
+
+
+def test_product_details_page_rsc_de_real():
+    # Same product as product_details_page_de.json, served as RSC to app 1.252.0.
+    data = _load_rsc("product_details_page_rsc_de.rsc")
+    article = Article.from_rsc(data, "s1018620")
+    # The view model's "title" is "H-Vollmilch 3,5% Fett"; "headerTitle" is the
+    # name the PML page shows.
+    assert article.name == "Gut&Günstig H-Vollmilch 3,5%"
+    assert (article.price, article.unit_quantity) == (95, "1L")
+    # DE links the category itself instead of an overview page.
+    assert Category.parse_deeplink(
+        Article.category_deeplink_from_rsc(data, "s1018620")
+    ) == (24410, 19400, 19626)
+
+
+def test_category_overview_rsc_nl_real():
+    category = Category.from_rsc_overview(
+        _load_rsc("category_overview_rsc_nl.rsc"), 21887)
+    assert (category.l2_id, category.l3_id, category.name) == (21887, 22600, "Regular")
+
+
+@pytest.mark.parametrize("target", [
+    None,
+    "app.picnic://categories/1/l2/2/l3/3",
+    "app.picnic://store/page;id=category-product-overview,category_id=abc",
+])
+def test_parse_overview_deeplink_rejects_other_links(target):
+    assert Category.parse_overview_deeplink(target) is None
+
+
+@pytest.mark.parametrize("facet", ["brand_l3.Picnic_22600", "category_level_3.x"])
+def test_category_overview_rsc_needs_l3_facet(facet):
+    data = {"initialSelectedFacetId": facet}
+    assert Category.from_rsc_overview(data, 21887) is None
 
 
 # The domain-JSON endpoints (user, cart, deliveries, slots) return clean JSON
