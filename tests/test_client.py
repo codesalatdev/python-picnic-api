@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import pytest
 
-from python_picnic_api2 import Category, PicnicAPI, PicnicAPIError
+from python_picnic_api2 import Category, PicnicAPI, PicnicAPIError, PicnicParseError
 from python_picnic_api2.client import DEFAULT_URL
 from python_picnic_api2.session import (
     Picnic2FAError,
@@ -326,6 +326,53 @@ class TestClient(unittest.TestCase):
 
         with self.assertRaises(PicnicAuthError):
             self.client.search("melk")
+
+    def test_search_rsc_unknown_action(self):
+        # Picnic answers an action id it no longer knows with a JSON 404.
+        self.session_mock().get.return_value = self.MockResponse(
+            None, 200, _fixture("search_page_rsc_nl.rsc"), RSC_HEADERS)
+        self.session_mock().post.return_value = self.MockResponse(
+            {"error": {"code": "NOT_FOUND", "message": "action was not found"}}, 404)
+
+        with self.assertRaises(PicnicAPIError) as ctx:
+            self.client.search("melk")
+
+        self.assertEqual(ctx.exception.status_code, 404)
+        self.assertIn("NOT_FOUND", str(ctx.exception))
+
+    def test_search_rsc_page_without_search_params(self):
+        self.session_mock().get.return_value = self.MockResponse(
+            None, 200, b'0:{"children":[]}\n', RSC_HEADERS)
+
+        with self.assertRaises(PicnicParseError):
+            self.client.search("melk")
+        self.session_mock().post.assert_not_called()
+
+    def test_get_page_rsc_http_error(self):
+        self.session_mock().get.return_value = self.MockResponse(
+            None, 503, b"0:{}\n", RSC_HEADERS)
+
+        with self.assertRaises(PicnicAPIError) as ctx:
+            self.client.get_article("s1016222")
+
+        self.assertEqual(ctx.exception.status_code, 503)
+
+    def test_get_article_rsc_without_view_model(self):
+        self.session_mock().get.return_value = self.MockResponse(
+            None, 200, _fixture("product_details_page_rsc_nl.rsc"), RSC_HEADERS)
+
+        self.assertIsNone(self.client.get_article("s0000000"))
+
+    def test_get_article_rsc_category_overview_unparseable(self):
+        # The overview page no longer preselects an L3 facet.
+        self.session_mock().get.side_effect = [
+            self.MockResponse(
+                None, 200, _fixture("product_details_page_rsc_nl.rsc"), RSC_HEADERS),
+            self.MockResponse(None, 200, b'0:{"children":[]}\n', RSC_HEADERS),
+        ]
+
+        with self.assertRaises(PicnicParseError):
+            self.client.get_article("s1016222", add_category=True)
 
     def test_get_article_rsc_with_category(self):
         self.session_mock().get.side_effect = [

@@ -226,6 +226,21 @@ def test_category_overview_rsc_nl_real():
     assert (category.l2_id, category.l3_id, category.name) == (21887, 22600, "Regular")
 
 
+@pytest.mark.parametrize("target", [
+    None,
+    "app.picnic://categories/1/l2/2/l3/3",
+    "app.picnic://store/page;id=category-product-overview,category_id=abc",
+])
+def test_parse_overview_deeplink_rejects_other_links(target):
+    assert Category.parse_overview_deeplink(target) is None
+
+
+@pytest.mark.parametrize("facet", ["brand_l3.Picnic_22600", "category_level_3.x"])
+def test_category_overview_rsc_needs_l3_facet(facet):
+    data = {"initialSelectedFacetId": facet}
+    assert Category.from_rsc_overview(data, 21887) is None
+
+
 # The domain-JSON endpoints (user, cart, deliveries, slots) return clean JSON
 # parsed into pydantic models. These fixtures were captured from the live DE
 # storefront and scrubbed of personal data; they guard the models against drift.

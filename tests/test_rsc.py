@@ -43,3 +43,10 @@ def test_decode_unescapes_literal_dollar_strings():
         "price": "$5",
         "marker": "$",
     }
+
+
+def test_decode_keeps_unknown_dollar_values_and_reads_unterminated_last_row():
+    # Types the decoder does not model (here a date) stay raw strings.
+    assert rsc.decode(b'0:{"at":"$D2026-12-28T00:00:00.000Z"}') == {
+        "at": "$D2026-12-28T00:00:00.000Z",
+    }
